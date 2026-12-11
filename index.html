@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ND English Attendance</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f2f5fa;
+      text-align: center;
+      padding: 20px;
+      margin: 0;
+    }
+
+    .container {
+      max-width: 450px;
+      margin: 20px auto;
+      background: white;
+      padding: 22px;
+      border-radius: 15px;
+      box-shadow: 0 3px 12px #0002;
+    }
+
+    h2 { color: #173b70; }
+
+    select, input, button {
+      width: 100%;
+      padding: 13px;
+      margin: 9px 0;
+      box-sizing: border-box;
+      border-radius: 7px;
+      font-size: 16px;
+    }
+
+    select, input {
+      border: 1px solid #bbb;
+    }
+
+    button {
+      background: #173b70;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      background: #999;
+    }
+
+    #reader {
+      width: 100%;
+      margin-top: 15px;
+    }
+
+    #message {
+      font-weight: bold;
+      margin-top: 15px;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h2>ND English Attendance</h2>
+    <p>Student QR Attendance Scanner</p>
+
+    <select id="className">
+      <option value="">Loading classes...</option>
+    </select>
+
+    <input
+      type="password"
+      id="teacherPin"
+      placeholder="Enter Teacher PIN"
+    >
+
+    <button id="startButton" onclick="startScanner()">
+      Start Camera
+    </button>
+
+    <div id="reader"></div>
+    <div id="message">Connecting to attendance system...</div>
+  </div>
+
+<script>
+  const API_URL =
+    "https://script.google.com/macros/s/AKfycby1YnfuTLVz15QCug0Np0M2Q57UghGN5j3GVQlHFqJVi0ROXfPVAN-bcuU45t2Gjm2K/exec";
+
+  let scanner = null;
+  let processing = false;
+
+  function apiRequest(params) {
+    return new Promise((resolve, reject) => {
+      const callbackName =
+        "ndCallback_" + Date.now() + "_" +
+        Math.floor(Math.random() * 100000);
+
+      const script = document.createElement("script");
+      const query = new URLSearchParams({
+        ...params,
+        callback: callbackName
+      });
+
+      const timeout = setTimeout(() => {
+        cleanup();
+        reject(new Error("Connection timed out. Please try again."));
+      }, 15000);
+
+      function cleanup() {
+        clearTimeout(timeout);
+        delete window[callbackName];
+        script.remove();
+      }
+
+      window[callbackName] = function(data) {
+        cleanup();
+        resolve(data);
+      };
+
+      script.onerror = function() {
+        cleanup();
+        reject(new Error("Could not connect to Google Sheets."));
+      };
+
+      script.src = API_URL + "?" + query.toString();
+      document.body.appendChild(script);
+    });
+  }
+
+  async function loadClasses() {
+    const message = document.getElementById("message");
+    const dropdown = document.getElementById("className");
+
+    try {
+      const result = await apiRequest({
+        action: "getClasses"
+      });
+
+      if (!result.ok || !result.classes.length) {
+        throw new Error("No classes were found.");
+      }
+
+      dropdown.innerHTML = '<option value="">Select your class</option>';
+
+      result.classes.forEach(className => {
+        const option = document.createElement("option");
+        option.value = className;
+        option.textContent = className;
+        dropdown.appendChild(option);
+      });
+
+      message.textContent = "Ready. Select your class and start the camera.";
+
+    } catch (error) {
+      message.textContent = "Error: " + error.message;
+    }
+  }
+
+  async function startScanner() {
+    const className = document.getElementById("className").value;
+    const pin = document.getElementById("teacherPin").value;
+    const message = document.getElementById("message");
+
+    if (!className) {
+      message.textContent = "Please select a class.";
+      return;
+    }
+
+    if (!pin) {
+      message.textContent = "Please enter your Teacher PIN.";
+      return;
+    }
+
+    try {
+      document.getElementById("startButton").disabled = true;
+      message.textContent = "Starting camera...";
+
+      if (!scanner) {
+        scanner = new Html5Qrcode("reader");
+      }
+
+      await scanner.start(
+        { facingMode: "environment" },
+        {
+          fps: 10,
+          qrbox: { width: 230, height: 230 }
+        },
+        onScanSuccess,
+        () => {}
+      );
+
+      message.textContent = "Camera is ready. Scan a student QR code.";
+
+    } catch (error) {
+      message.textContent =
+        "Camera error: " + error +
+        "\nCheck browser camera permission and HTTPS.";
+    } finally {
+      document.getElementById("startButton").disabled = false;
+    }
+  }
+
+  async function onScanSuccess(decodedText) {
+    if (processing) return;
+
+    processing = true;
+    const message = document.getElementById("message");
+
+    try {
+      await scanner.pause(true);
+
+      message.textContent = "Checking student...";
+
+      const result = await apiRequest({
+        action: "scanAttendance",
+        studentId: decodedText,
+        className: document.getElementById("className").value,
+        pin: document.getElementById("teacherPin").value
+      });
+
+      message.textContent = result.message;
+
+      if (result.ok) {
+        message.style.color = "green";
+      } else {
+        message.style.color = "red";
+      }
+
+    } catch (error) {
+      message.textContent = "Error: " + error.message;
+      message.style.color = "red";
+
+    } finally {
+      setTimeout(() => {
+        processing = false;
+
+        if (scanner) {
+          scanner.resume();
+        }
+      }, 2000);
+    }
+  }
+
+  loadClasses();
+</script>
+
+</body>
+</html>
