@@ -1,252 +1,317 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Learning English by Nisal Dananjana</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Learning English by Nisal Dananjana</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
 
-  <script src="https://unpkg.com/html5-qrcode"></script>
-
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #f2f5fa;
-      text-align: center;
-      padding: 20px;
-      margin: 0;
-    }
-
-    .container {
-      max-width: 450px;
-      margin: 20px auto;
-      background: white;
-      padding: 22px;
-      border-radius: 15px;
-      box-shadow: 0 3px 12px #0002;
-    }
-
-    h2 { color: #173b70; }
-
-    select, input, button {
-      width: 100%;
-      padding: 13px;
-      margin: 9px 0;
-      box-sizing: border-box;
-      border-radius: 7px;
-      font-size: 16px;
-    }
-
-    select, input {
-      border: 1px solid #bbb;
-    }
-
-    button {
-      background: #173b70;
-      color: white;
-      border: none;
-      cursor: pointer;
-    }
-
-    button:disabled {
-      background: #999;
-    }
-
-    #reader {
-      width: 100%;
-      margin-top: 15px;
-    }
-
-    #message {
-      font-weight: bold;
-      margin-top: 15px;
-      white-space: pre-wrap;
-    }
-  </style>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f2f5fa;
+  text-align: center;
+  padding: 20px;
+  margin: 0;
+}
+.container {
+  max-width: 450px;
+  margin: 20px auto;
+  background: white;
+  padding: 22px;
+  border-radius: 15px;
+  box-shadow: 0 3px 12px #0002;
+}
+h2 { color: #173b70; }
+select, input, button {
+  width: 100%;
+  padding: 13px;
+  margin: 9px 0;
+  box-sizing: border-box;
+  border-radius: 7px;
+  font-size: 16px;
+}
+select, input { border: 1px solid #bbb; }
+button {
+  background: #173b70;
+  color: white;
+  border: none;
+  cursor: pointer;
+}
+button:disabled { background: #999; }
+#reader {
+  width: 100%;
+  margin-top: 15px;
+}
+#message {
+  font-weight: bold;
+  margin-top: 15px;
+  white-space: pre-wrap;
+}
+#whatsappAction {
+  margin-top: 15px;
+}
+.whatsapp-link {
+  display: block;
+  background: #25D366;
+  color: white;
+  padding: 14px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: bold;
+  margin-top: 12px;
+}
+</style>
 </head>
 
 <body>
-  <div class="container">
-    <h2>Learning English by Nisal Dananjana</h2>
-    <p>Student QR Attendance Scanner</p>
+<div class="container">
 
-    <select id="className">
-      <option value="">Loading classes...</option>
-    </select>
+<h2>Learning English by Nisal Dananjana</h2>
+<p>Student QR Attendance Scanner</p>
 
-    <input
-      type="password"
-      id="teacherPin"
-      placeholder="Enter Teacher PIN"
-    >
+<select id="className">
+<option value="">Loading classes...</option>
+</select>
 
-    <button id="startButton" onclick="startScanner()">
-      Start Camera
-    </button>
+<input
+type="password"
+id="teacherPin"
+placeholder="Enter Teacher PIN"
+>
 
-    <div id="reader"></div>
-    <div id="message">Connecting to attendance system...</div>
-  </div>
+<button id="startButton" onclick="startScanner()">
+Start Camera
+</button>
+
+<div id="reader"></div>
+<div id="message">Connecting to attendance system...</div>
+<div id="whatsappAction"></div>
+
+</div>
 
 <script>
-  const API_URL =
-    "https://script.google.com/macros/s/AKfycby1YnfuTLVz15QCug0Np0M2Q57UghGN5j3GVQlHFqJVi0ROXfPVAN-bcuU45t2Gjm2K/exec";
+const API_URL =
+"https://script.google.com/macros/s/AKfycby1YnfuTLVz15QCug0Np0M2Q57UghGN5j3GVQlHFqJVi0ROXfPVAN-bcuU45t2Gjm2K/exec";
 
-  let scanner = null;
-  let processing = false;
+let scanner = null;
+let processing = false;
 
-  function apiRequest(params) {
-    return new Promise((resolve, reject) => {
-      const callbackName =
-        "ndCallback_" + Date.now() + "_" +
-        Math.floor(Math.random() * 100000);
+function apiRequest(params) {
+  return new Promise((resolve, reject) => {
+    const callbackName =
+      "ndCallback_" + Date.now() + "_" +
+      Math.floor(Math.random() * 100000);
 
-      const script = document.createElement("script");
-      const query = new URLSearchParams({
-        ...params,
-        callback: callbackName
-      });
+    const script = document.createElement("script");
 
-      const timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error("Connection timed out. Please try again."));
-      }, 15000);
-
-      function cleanup() {
-        clearTimeout(timeout);
-        delete window[callbackName];
-        script.remove();
-      }
-
-      window[callbackName] = function(data) {
-        cleanup();
-        resolve(data);
-      };
-
-      script.onerror = function() {
-        cleanup();
-        reject(new Error("Could not connect to Google Sheets."));
-      };
-
-      script.src = API_URL + "?" + query.toString();
-      document.body.appendChild(script);
+    const query = new URLSearchParams({
+      ...params,
+      callback: callbackName
     });
+
+    const timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error("Connection timed out. Please try again."));
+    }, 15000);
+
+    function cleanup() {
+      clearTimeout(timeout);
+      delete window[callbackName];
+      script.remove();
+    }
+
+    window[callbackName] = function(data) {
+      cleanup();
+      resolve(data);
+    };
+
+    script.onerror = function() {
+      cleanup();
+      reject(new Error("Could not connect to Google Sheets."));
+    };
+
+    script.src = API_URL + "?" + query.toString();
+    document.body.appendChild(script);
+  });
+}
+
+// LOAD CLASSES
+async function loadClasses() {
+  const message = document.getElementById("message");
+  const dropdown = document.getElementById("className");
+
+  try {
+    const result = await apiRequest({
+      action: "getClasses"
+    });
+
+    if (!result.ok || !result.classes.length) {
+      throw new Error("No classes were found.");
+    }
+
+    dropdown.innerHTML =
+      '<option value="">Select your class</option>';
+
+    result.classes.forEach(className => {
+      const option = document.createElement("option");
+      option.value = className;
+      option.textContent = className;
+      dropdown.appendChild(option);
+    });
+
+    message.textContent =
+      "Ready. Select your class and start the camera.";
+
+  } catch (error) {
+    message.textContent = "Error: " + error.message;
+  }
+}
+
+// START CAMERA
+async function startScanner() {
+  const className = document.getElementById("className").value;
+  const pin = document.getElementById("teacherPin").value;
+  const message = document.getElementById("message");
+
+  if (!className) {
+    message.textContent = "Please select a class.";
+    return;
   }
 
-  async function loadClasses() {
-    const message = document.getElementById("message");
-    const dropdown = document.getElementById("className");
-
-    try {
-      const result = await apiRequest({
-        action: "getClasses"
-      });
-
-      if (!result.ok || !result.classes.length) {
-        throw new Error("No classes were found.");
-      }
-
-      dropdown.innerHTML = '<option value="">Select your class</option>';
-
-      result.classes.forEach(className => {
-        const option = document.createElement("option");
-        option.value = className;
-        option.textContent = className;
-        dropdown.appendChild(option);
-      });
-
-      message.textContent = "Ready. Select your class and start the camera.";
-
-    } catch (error) {
-      message.textContent = "Error: " + error.message;
-    }
+  if (!pin) {
+    message.textContent = "Please enter your Teacher PIN.";
+    return;
   }
 
-  async function startScanner() {
-    const className = document.getElementById("className").value;
-    const pin = document.getElementById("teacherPin").value;
-    const message = document.getElementById("message");
+  try {
+    document.getElementById("startButton").disabled = true;
+    message.textContent = "Starting camera...";
 
-    if (!className) {
-      message.textContent = "Please select a class.";
-      return;
+    if (!scanner) {
+      scanner = new Html5Qrcode("reader");
     }
 
-    if (!pin) {
-      message.textContent = "Please enter your Teacher PIN.";
-      return;
+    await scanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: { width: 230, height: 230 }
+      },
+      onScanSuccess,
+      () => {}
+    );
+
+    message.textContent =
+      "Camera is ready. Scan a student QR code.";
+
+  } catch (error) {
+    message.textContent =
+      "Camera error: " + error +
+      "\nCheck browser camera permission and HTTPS.";
+
+  } finally {
+    document.getElementById("startButton").disabled = false;
+  }
+}
+
+// WHATSAPP BUTTON
+async function showWhatsAppButton(studentId, studentName) {
+  const area = document.getElementById("whatsappAction");
+  const pin = document.getElementById("teacherPin").value;
+  const className = document.getElementById("className").value;
+
+  area.innerHTML = "Preparing WhatsApp message...";
+
+  const message =
+    "Dear Parent, " + studentName +
+    " has been marked PRESENT today in the " +
+    className + " class. Thank you.\n\n" +
+    "Learning English by Nisal Dananjana";
+
+  try {
+    const result = await apiRequest({
+      action: "createWhatsAppLink",
+      studentId: studentId,
+      message: message,
+      pin: pin
+    });
+
+    if (!result.ok) {
+      throw new Error(result.message || "Could not create WhatsApp link.");
     }
 
-    try {
-      document.getElementById("startButton").disabled = true;
-      message.textContent = "Starting camera...";
+    area.innerHTML = "";
 
-      if (!scanner) {
-        scanner = new Html5Qrcode("reader");
-      }
+    const link = document.createElement("a");
+    link.href = result.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.className = "whatsapp-link";
+    link.textContent = "Send WhatsApp to Parent";
 
-      await scanner.start(
-        { facingMode: "environment" },
-        {
-          fps: 10,
-          qrbox: { width: 230, height: 230 }
-        },
-        onScanSuccess,
-        () => {}
+    area.appendChild(link);
+
+  } catch (error) {
+    area.textContent = "WhatsApp error: " + error.message;
+  }
+}
+
+// SCAN QR CODE
+async function onScanSuccess(decodedText) {
+  if (processing) return;
+
+  processing = true;
+
+  const message = document.getElementById("message");
+  const whatsappArea = document.getElementById("whatsappAction");
+
+  whatsappArea.innerHTML = "";
+
+  try {
+    await scanner.pause(true);
+
+    message.textContent = "Checking student...";
+
+    const result = await apiRequest({
+      action: "scanAttendance",
+      studentId: decodedText,
+      className: document.getElementById("className").value,
+      pin: document.getElementById("teacherPin").value
+    });
+
+    message.textContent = result.message;
+
+    if (result.ok) {
+      message.style.color = "green";
+
+      // Create WhatsApp link after successful attendance
+      await showWhatsAppButton(
+        result.studentId,
+        result.studentName
       );
 
-      message.textContent = "Camera is ready. Scan a student QR code.";
-
-    } catch (error) {
-      message.textContent =
-        "Camera error: " + error +
-        "\nCheck browser camera permission and HTTPS.";
-    } finally {
-      document.getElementById("startButton").disabled = false;
-    }
-  }
-
-  async function onScanSuccess(decodedText) {
-    if (processing) return;
-
-    processing = true;
-    const message = document.getElementById("message");
-
-    try {
-      await scanner.pause(true);
-
-      message.textContent = "Checking student...";
-
-      const result = await apiRequest({
-        action: "scanAttendance",
-        studentId: decodedText,
-        className: document.getElementById("className").value,
-        pin: document.getElementById("teacherPin").value
-      });
-
-      message.textContent = result.message;
-
-      if (result.ok) {
-        message.style.color = "green";
-      } else {
-        message.style.color = "red";
-      }
-
-    } catch (error) {
-      message.textContent = "Error: " + error.message;
+    } else {
       message.style.color = "red";
-
-    } finally {
-      setTimeout(() => {
-        processing = false;
-
-        if (scanner) {
-          scanner.resume();
-        }
-      }, 2000);
     }
-  }
 
-  loadClasses();
+  } catch (error) {
+    message.textContent = "Error: " + error.message;
+    message.style.color = "red";
+
+  } finally {
+    setTimeout(() => {
+      processing = false;
+
+      if (scanner) {
+        scanner.resume();
+      }
+    }, 2000);
+  }
+}
+
+loadClasses();
 </script>
 
 </body>
