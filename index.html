@@ -8,86 +8,167 @@
 <script src="https://unpkg.com/html5-qrcode"></script>
 
 <style>
+* { box-sizing: border-box; }
+
 body {
   font-family: Arial, sans-serif;
   background: #f2f5fa;
   text-align: center;
   padding: 20px;
   margin: 0;
+  color: #222;
 }
+
 .container {
-  max-width: 450px;
+  max-width: 480px;
   margin: 20px auto;
   background: white;
   padding: 22px;
   border-radius: 15px;
   box-shadow: 0 3px 12px #0002;
 }
+
 h2 { color: #173b70; }
+h3 { color: #173b70; margin-top: 5px; }
+
 select, input, button {
   width: 100%;
   padding: 13px;
   margin: 9px 0;
-  box-sizing: border-box;
   border-radius: 7px;
   font-size: 16px;
 }
+
 select, input { border: 1px solid #bbb; }
+
 button {
   background: #173b70;
   color: white;
   border: none;
   cursor: pointer;
 }
+
 button:disabled { background: #999; }
+
 #reader {
   width: 100%;
   margin-top: 15px;
 }
-#message {
+
+#message, #broadcastMessage {
   font-weight: bold;
   margin-top: 15px;
   white-space: pre-wrap;
 }
-#whatsappAction {
-  margin-top: 15px;
+
+.section-divider {
+  border: 0;
+  border-top: 1px solid #ddd;
+  margin: 28px 0;
 }
-.whatsapp-link {
-  display: block;
-  background: #25D366;
-  color: white;
-  padding: 14px;
-  border-radius: 8px;
-  text-decoration: none;
+
+.small-note {
+  color: #666;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#recipientList {
+  text-align: left;
+  margin-top: 15px;
+  font-size: 14px;
+}
+
+.recipient {
+  padding: 10px;
+  margin: 7px 0;
+  background: #f2f5fa;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+
+.copy-button {
+  background: #16834a;
+}
+
+.status {
   font-weight: bold;
-  margin-top: 12px;
+  margin: 12px 0;
+  white-space: pre-wrap;
 }
 </style>
 </head>
 
 <body>
+
 <div class="container">
 
 <h2>Learning English by Nisal Dananjana</h2>
 <p>Student QR Attendance Scanner</p>
 
 <select id="className">
-<option value="">Loading classes...</option>
+  <option value="">Loading classes...</option>
 </select>
 
 <input
-type="password"
-id="teacherPin"
-placeholder="Enter Teacher PIN"
+  type="password"
+  id="teacherPin"
+  placeholder="Enter Teacher PIN"
 >
 
 <button id="startButton" onclick="startScanner()">
-Start Camera
+  Start Camera
 </button>
 
 <div id="reader"></div>
 <div id="message">Connecting to attendance system...</div>
-<div id="whatsappAction"></div>
+
+<hr class="section-divider">
+
+<h3>Class Completion Announcement</h3>
+<p class="small-note">
+Prepare a WhatsApp announcement for parents of students
+who attended the selected class.
+</p>
+
+<label for="broadcastDate">Select Date</label>
+<input type="date" id="broadcastDate">
+
+<label for="institute">Select Institute</label>
+<select id="institute">
+  <option value="">Select Institute</option>
+  <option value="Home Visit">Home Visit</option>
+  <option value="Sipek">Sipek</option>
+  <option value="Howana">Howana</option>
+</select>
+
+<label for="broadcastClass">Select Class</label>
+<select id="broadcastClass">
+  <option value="">Loading classes...</option>
+</select>
+
+<button id="prepareButton" onclick="prepareAnnouncement()">
+  Prepare Announcement
+</button>
+
+<div id="broadcastMessage" class="status"></div>
+
+<div id="recipientList"></div>
+
+<div id="copyButtons" style="display:none;">
+  <button class="copy-button" onclick="copyNumbers()">
+    Copy All WhatsApp Numbers
+  </button>
+
+  <button class="copy-button" onclick="copyAnnouncement()">
+    Copy Announcement Message
+  </button>
+</div>
+
+<p class="small-note">
+This tool prepares the recipient list and message.
+You will create and send the WhatsApp Broadcast yourself.
+</p>
 
 </div>
 
@@ -97,7 +178,10 @@ const API_URL =
 
 let scanner = null;
 let processing = false;
+let broadcastRecipients = [];
+let announcementText = "";
 
+// API CONNECTION
 function apiRequest(params) {
   return new Promise((resolve, reject) => {
     const callbackName =
@@ -140,25 +224,30 @@ function apiRequest(params) {
 // LOAD CLASSES
 async function loadClasses() {
   const message = document.getElementById("message");
-  const dropdown = document.getElementById("className");
+  const scannerDropdown = document.getElementById("className");
+  const broadcastDropdown = document.getElementById("broadcastClass");
 
   try {
     const result = await apiRequest({
       action: "getClasses"
     });
 
-    if (!result.ok || !result.classes.length) {
+    if (!result.ok || !result.classes || !result.classes.length) {
       throw new Error("No classes were found.");
     }
 
-    dropdown.innerHTML =
-      '<option value="">Select your class</option>';
+    const dropdowns = [scannerDropdown, broadcastDropdown];
 
-    result.classes.forEach(className => {
-      const option = document.createElement("option");
-      option.value = className;
-      option.textContent = className;
-      dropdown.appendChild(option);
+    dropdowns.forEach(dropdown => {
+      dropdown.innerHTML =
+        '<option value="">Select your class</option>';
+
+      result.classes.forEach(className => {
+        const option = document.createElement("option");
+        option.value = className;
+        option.textContent = className;
+        dropdown.appendChild(option);
+      });
     });
 
     message.textContent =
@@ -167,6 +256,16 @@ async function loadClasses() {
   } catch (error) {
     message.textContent = "Error: " + error.message;
   }
+}
+
+// SET TODAY'S DATE
+function setTodayDate() {
+  const now = new Date();
+  const localDate = new Date(
+    now.getTime() - now.getTimezoneOffset() * 60000
+  ).toISOString().split("T")[0];
+
+  document.getElementById("broadcastDate").value = localDate;
 }
 
 // START CAMERA
@@ -205,56 +304,16 @@ async function startScanner() {
 
     message.textContent =
       "Camera is ready. Scan a student QR code.";
+    message.style.color = "green";
 
   } catch (error) {
     message.textContent =
       "Camera error: " + error +
       "\nCheck browser camera permission and HTTPS.";
+    message.style.color = "red";
 
   } finally {
     document.getElementById("startButton").disabled = false;
-  }
-}
-
-// WHATSAPP BUTTON
-async function showWhatsAppButton(studentId, studentName) {
-  const area = document.getElementById("whatsappAction");
-  const pin = document.getElementById("teacherPin").value;
-  const className = document.getElementById("className").value;
-
-  area.innerHTML = "Preparing WhatsApp message...";
-
-  const message =
-    "Dear Parent, " + studentName +
-    " has been marked PRESENT today in the " +
-    className + " class. Thank you.\n\n" +
-    "Learning English by Nisal Dananjana";
-
-  try {
-    const result = await apiRequest({
-      action: "createWhatsAppLink",
-      studentId: studentId,
-      message: message,
-      pin: pin
-    });
-
-    if (!result.ok) {
-      throw new Error(result.message || "Could not create WhatsApp link.");
-    }
-
-    area.innerHTML = "";
-
-    const link = document.createElement("a");
-    link.href = result.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.className = "whatsapp-link";
-    link.textContent = "Send WhatsApp to Parent";
-
-    area.appendChild(link);
-
-  } catch (error) {
-    area.textContent = "WhatsApp error: " + error.message;
   }
 }
 
@@ -265,14 +324,12 @@ async function onScanSuccess(decodedText) {
   processing = true;
 
   const message = document.getElementById("message");
-  const whatsappArea = document.getElementById("whatsappAction");
-
-  whatsappArea.innerHTML = "";
 
   try {
     await scanner.pause(true);
 
     message.textContent = "Checking student...";
+    message.style.color = "#173b70";
 
     const result = await apiRequest({
       action: "scanAttendance",
@@ -282,19 +339,7 @@ async function onScanSuccess(decodedText) {
     });
 
     message.textContent = result.message;
-
-    if (result.ok) {
-      message.style.color = "green";
-
-      // Create WhatsApp link after successful attendance
-      await showWhatsAppButton(
-        result.studentId,
-        result.studentName
-      );
-
-    } else {
-      message.style.color = "red";
-    }
+    message.style.color = result.ok ? "green" : "red";
 
   } catch (error) {
     message.textContent = "Error: " + error.message;
@@ -311,6 +356,142 @@ async function onScanSuccess(decodedText) {
   }
 }
 
+// PREPARE CLASS COMPLETION ANNOUNCEMENT
+async function prepareAnnouncement() {
+  const date = document.getElementById("broadcastDate").value;
+  const institute = document.getElementById("institute").value;
+  const className = document.getElementById("broadcastClass").value;
+  const pin = document.getElementById("teacherPin").value;
+
+  const status = document.getElementById("broadcastMessage");
+  const list = document.getElementById("recipientList");
+  const buttons = document.getElementById("copyButtons");
+  const prepareButton = document.getElementById("prepareButton");
+
+  list.innerHTML = "";
+  buttons.style.display = "none";
+  broadcastRecipients = [];
+  announcementText = "";
+
+  if (!date || !institute || !className || !pin) {
+    status.textContent =
+      "Please select the date, institute and class, and enter your Teacher PIN above.";
+    status.style.color = "red";
+    return;
+  }
+
+  try {
+    prepareButton.disabled = true;
+    status.textContent = "Finding present students and parent numbers...";
+    status.style.color = "#173b70";
+
+    const result = await apiRequest({
+      action: "getBroadcastRecipients",
+      date: date,
+      institute: institute,
+      className: className,
+      pin: pin
+    });
+
+    if (!result.ok) {
+      throw new Error(result.message || "Could not prepare announcement.");
+    }
+
+    if (!result.recipients || result.recipients.length === 0) {
+      status.textContent = result.message ||
+        "No parent WhatsApp numbers were found.";
+      status.style.color = "#b42318";
+      return;
+    }
+
+    broadcastRecipients = result.recipients;
+    announcementText = result.announcement || "";
+
+    status.textContent =
+      "Announcement prepared successfully!\n" +
+      "Total parents found: " + result.total;
+    status.style.color = "green";
+
+    broadcastRecipients.forEach((parent, index) => {
+      const item = document.createElement("div");
+      item.className = "recipient";
+
+      const name = document.createElement("strong");
+      name.textContent =
+        (index + 1) + ". " + parent.studentName;
+
+      const details = document.createElement("div");
+      details.textContent =
+        "Parent: " + parent.parentName +
+        " | WhatsApp: " + parent.phone;
+
+      item.appendChild(name);
+      item.appendChild(details);
+      list.appendChild(item);
+    });
+
+    buttons.style.display = "block";
+
+  } catch (error) {
+    status.textContent = "Error: " + error.message;
+    status.style.color = "red";
+
+  } finally {
+    prepareButton.disabled = false;
+  }
+}
+
+// COPY ALL PARENT NUMBERS
+async function copyNumbers() {
+  if (!broadcastRecipients.length) return;
+
+  const numbers = broadcastRecipients
+    .map(parent => parent.phone)
+    .join("\n");
+
+  await copyText(numbers, "WhatsApp numbers copied!");
+}
+
+// COPY ANNOUNCEMENT
+async function copyAnnouncement() {
+  if (!announcementText) return;
+
+  await copyText(
+    announcementText,
+    "Announcement message copied!"
+  );
+}
+
+// COPY HELPER
+async function copyText(text, successMessage) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+
+      const copied = document.execCommand("copy");
+      textarea.remove();
+
+      if (!copied) throw new Error("Copy failed.");
+    }
+
+    document.getElementById("broadcastMessage").textContent =
+      successMessage;
+
+  } catch (error) {
+    document.getElementById("broadcastMessage").textContent =
+      "Could not copy automatically. Please try again.";
+  }
+}
+
+// INITIALISE PAGE
+setTodayDate();
 loadClasses();
 </script>
 
